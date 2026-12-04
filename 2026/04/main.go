@@ -19,13 +19,12 @@ func main() {
 	lines := strings.Split(content, "\n")
 
 	part1 := part1(lines)
-	part2 := part2(lines)
+	part2 := part2(content)
 
 	fmt.Printf("part 1 %d\n", part1)
 	fmt.Printf("part 2 %d\n", part2)
 }
 
-// ???gr?rg   grgrgrg
 func check(barcode string, length int) bool {
 	instructions := make([]rune, length)
 	for i, colour := range barcode {
@@ -41,19 +40,24 @@ func check(barcode string, length int) bool {
 	return true
 }
 
+func find(barcode string) int {
+	for i := range len(barcode) {
+		if check(barcode, i+1) {
+			return i + 1
+		}
+	}
+	panic("not found")
+}
+
 func part1(lines []string) int {
 	var total int
 	for _, barcode := range lines {
-		for i := range len(barcode) {
-			if check(barcode, i+1) {
-				total += i + 1
-				break
-			}
-		}
+		total += find(barcode)
 	}
 	return total
 }
 
-func part2(lines []string) int {
-	return -1
+func part2(content string) int {
+	barcode := strings.ReplaceAll(content, "\n", "")
+	return find(barcode)
 }
