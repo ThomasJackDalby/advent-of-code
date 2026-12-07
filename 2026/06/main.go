@@ -50,7 +50,7 @@ func main() {
 		fmt.Println(format(node))
 	}
 
-	part1 := part1()
+	part1 := part1(nodes)
 	part2 := part2()
 
 	fmt.Printf("part 1=%d\n", part1)
@@ -98,7 +98,18 @@ func load(filePath string) map[int]Node {
 	return nodes
 }
 
-func part1() int {
+func part1(nodes map[int]Node) int {
+	// find a corner (doesn't matter which)
+	var start Node
+	for _, node := range nodes {
+		if len(node.links) == 2 {
+			start = node
+			break
+		}
+	}
+
+	// loop to the middle joining the edges
+
 	return 0
 }
 
