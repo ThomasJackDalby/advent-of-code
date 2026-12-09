@@ -1,0 +1,30 @@
+// Advent Of Code {year} - Puzzle {day}
+// https://adventofcode.com/{year}/day/{day}
+// Tom Dalby - https://github.com/thomasjackdalby
+// Date: {datetime}
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+func main() {{
+	filePath := os.Args[1]
+	data, _ := os.ReadFile(filePath)
+	content := strings.ReplaceAll(string(data), "\r\n", "\n")
+	content = strings.TrimSuffix(content, "\n")
+	lines := strings.Split(content, "\n")
+
+	content := strings.ReplaceAll(string(data), "\r\n", "\n")
+	content = strings.TrimSuffix(content, "\n")
+	lines := strings.Split(content, "\n")
+
+	part1 := 0
+	part2 := 0
+
+	fmt.Printf("part 1 %d\n", part1)
+	fmt.Printf("part 2 %d\n", part2)
+}}
