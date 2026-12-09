@@ -1,8 +1,3 @@
-// Advent Of Code 2026 - Puzzle 7
-// https://adventofcode.com/2026/day/7
-// Tom Dalby - https://github.com/thomasjackdalby
-// Date: 2026/12/07 12:55
-
 package main
 
 import (
@@ -12,199 +7,172 @@ import (
 	"strings"
 )
 
-type InstructionType int
+type LinkType int
 
 const (
-	Absolute InstructionType = iota
-	Relative
-	Between
+	BETWEEN LinkType = iota
+	RELATIVE
+	ABSOLUTE
 )
 
-type Instruction interface {
-	Type() InstructionType
-	String() string
-	Resolve()
-	Dependencies()
+type Node struct {
+	id       string
+	x        int
+	y        int
+	links    []*Link
+	resolved bool
 }
 
-type BaseInstruction struct {
-	id         string
-	x          int
-	y          int
-	dependents []string
-	resolved   bool
-}
-
-type AbsoluteInstruction struct {
-	BaseInstruction
-}
-
-type RelativeInstruction struct {
-	BaseInstruction
-	dx  int
-	dy  int
-	aId string
-}
-
-type BetweenInstruction struct {
-	BaseInstruction
-	aId string
-	bId string
-}
-
-func (instr AbsoluteInstruction) Dependencies() []string {
-	return []string{}
-}
-
-func (instr RelativeInstruction) Dependencies() []string {
-	return []string{
-		instr.aId,
-	}
-}
-
-func (instr BetweenInstruction) Dependencies() []string {
-	return Between
-}
-
-func (instr AbsoluteInstruction) Type() InstructionType {
-	return Absolute
-}
-
-func (instr RelativeInstruction) Type() InstructionType {
-	return Relative
-}
-
-func (instr BetweenInstruction) Type() InstructionType {
-	return Between
-}
-
-func (instr AbsoluteInstruction) Resolve() {
-}
-
-func (instr RelativeInstruction) Resolve() {
-
-}
-
-func (instr BetweenInstruction) Resolve(instructions map[string]Instruction) {
-	// get x and y of each source and split
-	a := instructions[instr.aId]
-	b := instructions[instr.bId]
-
-	instr.x = (a.x + b.x) / 2
-	instr.y = (a.y + b.y) / 2
-}
-
-func (instr AbsoluteInstruction) String() string {
-	return fmt.Sprintf("[%s] ABS (%d, %d)", instr.id, instr.x, instr.y)
-}
-
-func (instr RelativeInstruction) String() string {
-	return fmt.Sprintf("[%s] REL [%s]->(%d, %d)", instr.id, instr.a, instr.dx, instr.dy)
-}
-
-func (instr BetweenInstruction) String() string {
-	return fmt.Sprintf("[%s] BET [%s] [%s]", instr.id, instr.a, instr.b)
+type Link struct {
+	id       int
+	linkType LinkType
+	dx       int
+	dy       int
+	a        *Node
+	b        *Node
+	c        *Node
+	resolved bool
 }
 
 func main() {
 	filePath := os.Args[1]
-	instructions := load(filePath)
+	nodes := load(filePath)
 
-	for _, instr := range instructions {
-		fmt.Println(instr.String())
-	}
+	resolve(nodes)
 
-	part1 := part1(instructions)
-	part2 := part2()
-
-	fmt.Printf("part 1=%d\n", part1)
-	fmt.Printf("part 2=%d\n", part2)
+	fmt.Printf("part1=%s\n", part1(nodes))
+	fmt.Printf("part2=%s\n", part2(nodes))
 }
 
-func load(filePath string) map[string]Instruction {
+func resolve(nodes map[string]*Node) {
+	stack := []*Link{}
+
+	addLinks := func(node *Node) {
+		if !node.resolved {
+			panic("cannot add links of node if not resolved.")
+		}
+		for _, link := range node.links {
+			if !link.resolved {
+				stack = append(stack, link)
+			}
+		}
+	}
+
+	for _, node := range nodes {
+		if node.resolved {
+			for _, link := range node.links {
+				if !link.resolved {
+					stack = append(stack, link)
+				}
+			}
+		}
+	}
+
+	for len(stack) > 0 {
+		link := stack[len(stack)-1]
+		fmt.Printf("link: %d [%d]\n", link.linkType, link.id)
+
+		switch link.linkType {
+		case RELATIVE:
+			if link.a.resolved { // b.x = a.x - dx
+				link.b.x = link.a.x - link.dx
+				link.b.y = link.a.y - link.dy
+				link.resolved = true
+				link.b.resolved = true
+				addLinks(link.b)
+			} else if link.b.resolved { // a.x = b.x + dx
+				link.a.x = link.b.x + link.dx
+				link.a.y = link.b.y + link.dy
+				link.resolved = true
+				link.a.resolved = true
+				addLinks(link.a)
+			}
+		case BETWEEN:
+			if link.a.resolved && link.b.resolved { // c = 2a - b
+				link.c.x = 2*link.a.x - link.b.x
+				link.c.y = 2*link.a.y - link.b.y
+				link.resolved = true
+				link.c.resolved = true
+				addLinks(link.c)
+			} else if link.a.resolved && link.c.resolved { // b = 2a - c
+				link.b.x = 2*link.a.x - link.c.x
+				link.b.y = 2*link.a.y - link.c.y
+				link.resolved = true
+				link.b.resolved = true
+				addLinks(link.b)
+			} else if link.b.resolved && link.c.resolved { // a = 2b - c
+				link.a.x = (link.b.x + link.c.x) / 2
+				link.a.y = (link.b.y + link.c.y) / 2
+				link.resolved = true
+				link.a.resolved = true
+				addLinks(link.a)
+			}
+		}
+		stack = stack[:len(stack)-1] // remove link from the stack
+	}
+}
+
+func load(filePath string) map[string]*Node {
 	data, _ := os.ReadFile(filePath)
-	content := strings.ReplaceAll(string(data), "\r\n", "\n")
-	content = strings.TrimSuffix(content, "\n")
+	content := strings.Replace(string(data), "\r\n", "\n", -1)
+	content = strings.Trim(content, "\n")
 	lines := strings.Split(content, "\n")
 
-	instructions := map[string]Instruction{}
+	nodes := map[string]*Node{}
+	get := func(id string) *Node {
+		if node, ok := nodes[id]; ok {
+			return node
+		}
+		node := &Node{id: id, links: []*Link{}}
+		nodes[id] = node
+		return node
+	}
+
+	parse := func(text string) (x int, y int) {
+		coords := strings.Split(text, ",")
+		x, _ = strconv.Atoi(coords[0])
+		y, _ = strconv.Atoi(coords[1])
+		return x, y
+	}
+
 	for _, line := range lines {
 		parts := strings.Split(line, " ")
+
+		linkId := 0
 		id := parts[0]
-		if parts[2] == "at" { // parse absolute
-			coords := strings.Split(parts[3], ",")
-			x, _ := strconv.Atoi(coords[0])
-			y, _ := strconv.Atoi(coords[1])
-			instructions[id] = AbsoluteInstruction{
-				id: id, x: x, y: y,
-			}
-		} else if parts[2] == "between" {
-			instructions[id] = BetweenInstruction{
-				id: id, a: parts[3], b: parts[5],
-			}
-		} else if parts[3] == "from" { // relative
-			coords := strings.Split(parts[2], ",")
-			dx, _ := strconv.Atoi(strings.TrimLeft(coords[0], "+"))
-			dy, _ := strconv.Atoi(strings.TrimLeft(coords[1], "+"))
-			instructions[id] = RelativeInstruction{
-				id: id, dx: dx, dy: dy, a: parts[4],
-			}
+		a := get(id)
+
+		if parts[2] == "at" {
+			a.x, a.y = parse(parts[3])
+			a.resolved = true
 		} else {
-			panic("Unknown instruction type")
-		}
-	}
-
-	return instructions
-}
-
-type Queue[T any] struct {
-	items []T
-}
-
-func (queue Queue[T]) Enqueue(item T) {
-	queue.items = append(queue.items, item)
-}
-func (queue Queue[T]) Dequeue() T {
-	item := queue.items[len(queue.items)]
-	queue.items = queue.items[:len(queue.items)]
-	return item
-}
-
-func solve(instructions map[string]Instruction) {
-
-	queue := Queue[Instruction]{}
-
-	// load all absolute instructions into the queue
-	for id := range instructions {
-		instruction := instructions[id]
-		if instruction.Type() == Absolute {
-			queue.Enqueue(instruction)
-		}
-	}
-
-	// loop over queue adding dependents when instructions are resolved
-	for len(queue.items) > 0 {
-		item := queue.Dequeue()
-		// resolve it
-		item.Resolve()
-
-		// add dependents
-		for depId := range item.dependents {
-			// if they're ready
-			dep := instructions[depId]
-			for dependency := range dep.dependencies {
-
+			link := &Link{id: linkId}
+			linkId += 1
+			link.a = a
+			a.links = append(a.links, link)
+			if parts[2] == "between" {
+				link.linkType = BETWEEN
+				link.b = get(parts[3])
+				link.c = get(parts[5])
+				link.b.links = append(link.b.links, link)
+				link.c.links = append(link.c.links, link)
+			} else if parts[3] == "from" {
+				link.linkType = RELATIVE
+				link.dx, link.dy = parse(parts[2])
+				link.b = get(parts[4])
+				link.b.links = append(link.b.links, link)
 			}
 		}
 	}
+	return nodes
 }
 
-func part1(instructions map[string]Instruction) int {
-	solve(instructions)
-
-	return -1
+func part1(nodes map[string]*Node) string {
+	node := nodes["SHOVEL"]
+	return fmt.Sprintf("%d,%d", node.x, node.y)
 }
 
-func part2() int {
-	return 0
+func part2(nodes map[string]*Node) string {
+	node := nodes["X"]
+	return fmt.Sprintf("%d,%d", node.x, node.y)
 }
