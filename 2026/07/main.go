@@ -7,12 +7,13 @@ import (
 	"strings"
 )
 
-type LinkType int
+type LinkType string
 
 const (
-	BETWEEN LinkType = iota
-	RELATIVE
-	ABSOLUTE
+	BETWEEN  LinkType = "BET"
+	RELATIVE          = "REL"
+	ABSOLUTE          = "ABS"
+	EQUAL             = "EQU"
 )
 
 type Node struct {
@@ -45,47 +46,61 @@ func main() {
 }
 
 func resolve(nodes map[string]*Node) {
-	stack := []*Link{}
+	stack := make(map[int]*Link)
 
-	addLinks := func(node *Node) {
-		if !node.resolved {
-			panic("cannot add links of node if not resolved.")
-		}
-		for _, link := range node.links {
-			if !link.resolved {
-				stack = append(stack, link)
+	addLinks := func(node *Node, log bool) {
+		if node.resolved {
+			for _, link := range node.links {
+				//fmt.Printf("Adding link [%d]\n", link.id)
+				if !link.resolved {
+					stack[link.id] = link
+				}
 			}
+		} else if log {
+			fmt.Printf("Cannot add links of [%s] as not resolved.\n", node.id)
 		}
 	}
 
 	for _, node := range nodes {
-		if node.resolved {
-			for _, link := range node.links {
-				if !link.resolved {
-					stack = append(stack, link)
-				}
-			}
-		}
+		addLinks(node, false)
 	}
 
 	for len(stack) > 0 {
-		link := stack[len(stack)-1]
-		fmt.Printf("link: %d [%d]\n", link.linkType, link.id)
+		var link *Link
+		for _, link = range stack {
+			break
+		}
+
+		//fmt.Printf("link: [%d:%s] (%d remain)\n", link.id, link.linkType, len(stack))
 
 		switch link.linkType {
+		case EQUAL:
+			if link.a.resolved {
+				link.b.x = link.a.x
+				link.b.y = link.a.y
+				link.resolved = true
+				link.b.resolved = true
+				addLinks(link.b, true)
+			} else if link.b.resolved {
+				link.a.x = link.b.x
+				link.a.y = link.b.y
+				link.resolved = true
+				link.a.resolved = true
+				addLinks(link.a, true)
+			}
 		case RELATIVE:
 			if link.a.resolved { // b.x = a.x - dx
 				link.b.x = link.a.x - link.dx
 				link.b.y = link.a.y - link.dy
 				link.resolved = true
 				link.b.resolved = true
-				addLinks(link.b)
+				addLinks(link.b, true)
 			} else if link.b.resolved { // a.x = b.x + dx
 				link.a.x = link.b.x + link.dx
 				link.a.y = link.b.y + link.dy
 				link.resolved = true
 				link.a.resolved = true
-				addLinks(link.a)
+				addLinks(link.a, true)
 			}
 		case BETWEEN:
 			if link.a.resolved && link.b.resolved { // c = 2a - b
@@ -93,22 +108,22 @@ func resolve(nodes map[string]*Node) {
 				link.c.y = 2*link.a.y - link.b.y
 				link.resolved = true
 				link.c.resolved = true
-				addLinks(link.c)
+				addLinks(link.c, true)
 			} else if link.a.resolved && link.c.resolved { // b = 2a - c
 				link.b.x = 2*link.a.x - link.c.x
 				link.b.y = 2*link.a.y - link.c.y
 				link.resolved = true
 				link.b.resolved = true
-				addLinks(link.b)
+				addLinks(link.b, true)
 			} else if link.b.resolved && link.c.resolved { // a = 2b - c
 				link.a.x = (link.b.x + link.c.x) / 2
 				link.a.y = (link.b.y + link.c.y) / 2
 				link.resolved = true
 				link.a.resolved = true
-				addLinks(link.a)
+				addLinks(link.a, true)
 			}
 		}
-		stack = stack[:len(stack)-1] // remove link from the stack
+		delete(stack, link.id)
 	}
 }
 
@@ -135,10 +150,10 @@ func load(filePath string) map[string]*Node {
 		return x, y
 	}
 
+	var linkId int
 	for _, line := range lines {
 		parts := strings.Split(line, " ")
 
-		linkId := 0
 		id := parts[0]
 		a := get(id)
 
@@ -164,6 +179,48 @@ func load(filePath string) map[string]*Node {
 			}
 		}
 	}
+
+	// for all links, if there are two links where two nodes are the same, create an equal link for the 3rd
+	var links []*Link
+	for _, node := range nodes {
+		for _, link := range node.links {
+			links = append(links, link)
+		}
+	}
+	startI := linkId
+	for i, iLink := range links {
+		if iLink.linkType != BETWEEN {
+			continue
+		}
+		for _, jLink := range links[i+1:] {
+			if jLink.linkType != BETWEEN {
+				continue
+			}
+			if iLink.a.id == jLink.a.id && iLink.b.id == jLink.b.id {
+				link := &Link{id: linkId, linkType: EQUAL}
+				linkId += 1
+				link.a = iLink.c
+				link.b = jLink.c
+				link.a.links = append(link.a.links, link)
+				link.b.links = append(link.b.links, link)
+			} else if iLink.a.id == jLink.a.id && iLink.c.id == jLink.c.id {
+				link := &Link{id: linkId, linkType: EQUAL}
+				linkId += 1
+				link.a = iLink.b
+				link.b = jLink.b
+				link.a.links = append(link.a.links, link)
+				link.b.links = append(link.b.links, link)
+			} else if iLink.b.id == jLink.b.id && iLink.c.id == jLink.c.id {
+				link := &Link{id: linkId, linkType: EQUAL}
+				linkId += 1
+				link.a = iLink.a
+				link.b = jLink.a
+				link.a.links = append(link.a.links, link)
+				link.b.links = append(link.b.links, link)
+			}
+		}
+	}
+	fmt.Printf("Added %d EQU links\n", linkId-startI)
 	return nodes
 }
 
@@ -173,6 +230,6 @@ func part1(nodes map[string]*Node) string {
 }
 
 func part2(nodes map[string]*Node) string {
-	node := nodes["X"]
+	node := nodes["GHRCRD"]
 	return fmt.Sprintf("%d,%d", node.x, node.y)
 }
