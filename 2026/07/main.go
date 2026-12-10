@@ -35,6 +35,17 @@ type Link struct {
 	resolved bool
 }
 
+// A --> B <-- C
+// D --> B <-- C
+// D == A (without knowing B & C)
+
+// A --> B <-- C
+//       B --> C < -- D
+// A --> B
+// A --> C
+// D --> B
+// D --> C
+
 func main() {
 	filePath := os.Args[1]
 	nodes := load(filePath)
@@ -125,6 +136,16 @@ func resolve(nodes map[string]*Node) {
 		}
 		delete(stack, link.id)
 	}
+
+	var totalResolved int
+	for _, node := range nodes {
+		if node.resolved {
+			totalResolved += 1
+		}
+	}
+
+	fmt.Printf("Total nodes: %d\n", len(nodes))
+	fmt.Printf("Resolved nodes: %d\n", totalResolved)
 }
 
 func load(filePath string) map[string]*Node {
@@ -181,6 +202,43 @@ func load(filePath string) map[string]*Node {
 	}
 
 	// for all links, if there are two links where two nodes are the same, create an equal link for the 3rd
+
+	return nodes
+}
+
+func getLinks(nodes map[string]*Node) []*Link {
+	var links []*Link
+	for _, node := range nodes {
+		for _, link := range node.links {
+			links = append(links, link)
+		}
+	}
+	return links
+}
+
+func addSplitLinks(nodes map[string]*Node, linkId int) {
+	// for all between links, find any relative links between two of the pairs
+	links := getLinks(nodes)
+
+	for _, bLink := range links {
+		if bLink.linkType == BETWEEN {
+			for _, rLink := range links {
+				if rLink.linkType == RELATIVE {
+					// ra == ba && rb == bb
+					// ra == ba && rb == bb
+					// ra == ba && rb == bb
+					
+					if rLink.a.id == bLink.a.id && 
+
+
+
+				}
+			}
+		}
+	}
+}
+
+func addEqualLinks(nodes map[string]*Node, linkId int) {
 	var links []*Link
 	for _, node := range nodes {
 		for _, link := range node.links {
@@ -221,7 +279,6 @@ func load(filePath string) map[string]*Node {
 		}
 	}
 	fmt.Printf("Added %d EQU links\n", linkId-startI)
-	return nodes
 }
 
 func part1(nodes map[string]*Node) string {
