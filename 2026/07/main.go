@@ -10,10 +10,11 @@ import (
 type LinkType string
 
 const (
-	BETWEEN  LinkType = "BET"
-	RELATIVE          = "REL"
-	ABSOLUTE          = "ABS"
-	EQUAL             = "EQU"
+	BETWEEN  LinkType = "BET" // N (min 3) nodes
+	SPACED            = "SPA" // N (min 3) nodes with dx, dy
+	RELATIVE          = "REL" // 2 nodes with dx, dy
+	ABSOLUTE          = "ABS" // 1 node with x, y
+	EQUAL             = "EQU" // 2 nodes
 )
 
 type Node struct {
@@ -29,22 +30,17 @@ type Link struct {
 	linkType LinkType
 	dx       int
 	dy       int
-	a        *Node
-	b        *Node
-	c        *Node
+	nodes []*Node
 	resolved bool
 }
 
 // A --> B <-- C
 // D --> B <-- C
 // D == A (without knowing B & C)
-
+// a line of N nodes can be resolved by any two nodes having a known position
+// or, any one node and a relative link for any two of the nodes
 // A --> B <-- C
 //       B --> C < -- D
-// A --> B
-// A --> C
-// D --> B
-// D --> C
 
 func main() {
 	filePath := os.Args[1]
@@ -56,13 +52,28 @@ func main() {
 	fmt.Printf("part2=%s\n", part2(nodes))
 }
 
+func unresolved(nodes []*Node) bool {
+	for _, node := range nodes {
+		if !node.resolved {
+			return true
+		}
+	}
+	return false
+}
+
+func next(links map[int]*Link) (int, *Link) {
+	for key, value := range links {
+		return key, value
+	}
+	panic("map is empty")
+}
+
 func resolve(nodes map[string]*Node) {
 	stack := make(map[int]*Link)
 
-	addLinks := func(node *Node, log bool) {
+	enqueue := func(node *Node, log bool) {
 		if node.resolved {
 			for _, link := range node.links {
-				//fmt.Printf("Adding link [%d]\n", link.id)
 				if !link.resolved {
 					stack[link.id] = link
 				}
@@ -73,66 +84,125 @@ func resolve(nodes map[string]*Node) {
 	}
 
 	for _, node := range nodes {
-		addLinks(node, false)
+		enqueue(node, false)
 	}
 
 	for len(stack) > 0 {
-		var link *Link
-		for _, link = range stack {
-			break
-		}
+		// get the next link out the stack
+		_, link := next(stack)
 
-		//fmt.Printf("link: [%d:%s] (%d remain)\n", link.id, link.linkType, len(stack))
+		// if all nodes in the link are resolve we can skip
+		if unresolved(link.nodes) {
+			continue
+		}
 
 		switch link.linkType {
 		case EQUAL:
-			if link.a.resolved {
-				link.b.x = link.a.x
-				link.b.y = link.a.y
+			if len(link.nodes) != 2 {
+				panic("EQUAL nodes require two nodes")
+			}
+
+			update := func(source *Node, target *Node) {
+				target.x = source.x
+				target.y = source.y
+				target.resolved = true
 				link.resolved = true
-				link.b.resolved = true
-				addLinks(link.b, true)
-			} else if link.b.resolved {
-				link.a.x = link.b.x
-				link.a.y = link.b.y
-				link.resolved = true
-				link.a.resolved = true
-				addLinks(link.a, true)
+				enqueue(stack, target, true) // need the stack
+			}
+			
+			// work out which of the two nodes are resolved
+			if link.nodes[0].resolved {
+				update(link.nodes[0], link.nodes[1])
+			} else if link.nodes[1].resolved {
+				update(link.nodes[1], link.nodes[0])
 			}
 		case RELATIVE:
-			if link.a.resolved { // b.x = a.x - dx
-				link.b.x = link.a.x - link.dx
-				link.b.y = link.a.y - link.dy
+			if len(link.nodes) != 2 {
+				panic("RELATIVE nodes require two nodes")
+			}
+
+			update := func(source *Node, target *Node, factor int) {
+				target.x = source.x + factor * link.dx
+				target.y = source.y + factor * link.dy
 				link.resolved = true
-				link.b.resolved = true
-				addLinks(link.b, true)
-			} else if link.b.resolved { // a.x = b.x + dx
-				link.a.x = link.b.x + link.dx
-				link.a.y = link.b.y + link.dy
-				link.resolved = true
-				link.a.resolved = true
-				addLinks(link.a, true)
+				target.resolved = true
+				enqueue(target, true)
+			}
+
+			if link.nodes[0].resolved {
+				update(link.nodes[0], link.nodes[1], -1)
+			} else if link.nodes[1].resolved {
+				update(link.nodes[1], link.nodes[0], 1)
 			}
 		case BETWEEN:
-			if link.a.resolved && link.b.resolved { // c = 2a - b
-				link.c.x = 2*link.a.x - link.b.x
-				link.c.y = 2*link.a.y - link.b.y
-				link.resolved = true
-				link.c.resolved = true
-				addLinks(link.c, true)
-			} else if link.a.resolved && link.c.resolved { // b = 2a - c
-				link.b.x = 2*link.a.x - link.c.x
-				link.b.y = 2*link.a.y - link.c.y
-				link.resolved = true
-				link.b.resolved = true
-				addLinks(link.b, true)
-			} else if link.b.resolved && link.c.resolved { // a = 2b - c
-				link.a.x = (link.b.x + link.c.x) / 2
-				link.a.y = (link.b.y + link.c.y) / 2
-				link.resolved = true
-				link.a.resolved = true
-				addLinks(link.a, true)
+			if len(link.nodes) < 3 {
+				panic("BETWEEN links require at least three nodes")
 			}
+
+			// get at least two resolved nodes
+			resolved := []int
+			for i, node := range link.nodes {
+				if node.resolved {
+					resolved = append(resolved, i)
+				}
+				if len(resolved) >= 2 {
+					break
+				}
+			}
+			if len(resolved != 2) {
+				continue // cannot resolve without at least two resolved nodes
+			}
+
+			// need to work out the spread between the nodes.
+			di := resolved[1] - resolved[0]
+			dx := (resolved[1].x - resolved[0].x) / di
+			dy := (resolved[1].y - resolved[0].y) / di
+
+			// now apply that delta to all nodes in the spread
+			si := resolved[0]
+			source := nodes[si]
+			for i, node := range link.nodes {
+				if si == i {
+					continue
+				}
+
+				node.x = source.x + dx * (i - si)
+				node.y = source.y + dy * (i - si)
+				enqueue(node, true)
+			}
+			link.resolved = true
+		case SPACED:
+			if len(link.nodes) < 3 {
+				panic("SPACED links require at least three nodes")
+			}
+
+			// get at least one resolved nodes
+			resolved := []int
+			for i, node := range link.nodes {
+				if node.resolved {
+					resolved = append(resolved, i)
+				}
+				if len(resolved) >= 1 {
+					break
+				}
+			}
+			if len(resolved != 1) {
+				continue // cannot resolve without at least one resolved node
+			}
+
+			// now apply that delta to all nodes in the spread
+			si := resolved[0]
+			source := nodes[si]
+			for i, node := range link.nodes {
+				if si == i {
+					continue
+				}
+
+				node.x = source.x + dx * (i - si)
+				node.y = source.y + dy * (i - si)
+				enqueue(node, true)
+			}
+			link.resolved = true
 		}
 		delete(stack, link.id)
 	}

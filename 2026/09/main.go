@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"strings"
@@ -24,11 +25,24 @@ const (
 
 type Direction int
 
+type ConnectionState int
+
 const (
 	Left Direction = iota
 	Right
 	Up
 	Down
+)
+
+type Position struct {
+	x int
+	y int
+}
+
+const (
+	STATE_CONNECTED    ConnectionState = 1
+	STATE_UNKNOWN      ConnectionState = 0
+	STATE_DISCONNECTED ConnectionState = -1
 )
 
 const reset = "\x1b[0m"
@@ -80,19 +94,6 @@ func blocked(direction Direction, tile rune) bool {
 	panic("bang")
 }
 
-// looking for spots where nBrokenTraces = 2 - nConnections
-
-// how many unknowns are there?
-// = broken - connected
-
-type ConnectionState int
-
-const (
-	STATE_CONNECTED    ConnectionState = 1
-	STATE_UNKNOWN      ConnectionState = 0
-	STATE_DISCONNECTED ConnectionState = -1
-)
-
 func classify(direction Direction, tile rune) ConnectionState {
 	if tile == BrokenTrace {
 		return STATE_UNKNOWN
@@ -129,11 +130,6 @@ func classify(direction Direction, tile rune) ConnectionState {
 		}
 	}
 	panic("bang")
-}
-
-type Position struct {
-	x int
-	y int
 }
 
 func main() {
@@ -236,6 +232,13 @@ func resolve(connectable []bool) rune {
 	panic("Unsupported combo of blocked..!!")
 }
 
+// var reader
+var reader = bufio.NewReader(os.Stdin)
+
+func input() {
+	reader.ReadString('\n')
+}
+
 func part1(tiles [][]rune) int {
 
 	height := len(tiles)
@@ -255,20 +258,17 @@ func part1(tiles [][]rune) int {
 	fmt.Printf("Found %d broken traces.\n", len(queue))
 
 	for len(queue) > 0 {
+		//input()
 		p := next(queue)
 		delete(queue, p)
 
-		fmt.Printf("considering (%d, %d)\n", p.x, p.y)
+		// fmt.Println("=======================")
+		// fmt.Printf("considering (%d, %d)\n", p.x, p.y)
 
 		if tiles[p.y][p.x] != BrokenTrace {
 			continue
 		}
 
-		//
-
-		// how many are connectable or connected. if only 2, then connect.
-		// how many are connected. if 2 then connected. e.g. 2 connected + 1 connectable is still connect.
-		// 1 connected and 1 connectable is also connect.
 		connect := []ConnectionState{STATE_DISCONNECTED, STATE_DISCONNECTED, STATE_DISCONNECTED, STATE_DISCONNECTED}
 		if p.x > 0 {
 			connect[Left] = classify(Left, rune(tiles[p.y][p.x-1]))
@@ -285,40 +285,52 @@ func part1(tiles [][]rune) int {
 		nConnected := count(connect, STATE_CONNECTED)
 		nUnknown := count(connect, STATE_UNKNOWN)
 
-		if p.x == 1 && p.y == 0 {
-			fmt.Printf("%t %t %t %t (%d)\n", connect[0], connect[1], connect[2], connect[3], nConnected)
-		}
+		// fmt.Printf("nConnected: %d, nUnknown: %d\n", nConnected, nUnknown)
 
+		temp := []bool{false, false, false, false}
 		if nConnected == 2 {
-			tiles[p.y][p.x] = resolve(connect)
-
-			fmt.Println("=======================")
-			for y, line := range tiles {
-				for x, tile := range line {
-					if x == p.x && y == p.y {
-						fmt.Printf("%s%c%s", BLUE, tile, reset)
-					} else {
-						fmt.Printf("%c", tile)
-					}
-				}
-				fmt.Println()
+			for i, v := range connect {
+				temp[i] = v == STATE_CONNECTED
 			}
-			fmt.Println("-----------------------")
-			fmt.Printf("(%d, %d) resolved to %c\n", p.x, p.y, tiles[p.y][p.x])
-
-			consider := func(x int, y int) {
-				if x >= 0 && y >= 0 && x < width && y < height {
-					if tiles[y][x] == BrokenTrace {
-						fmt.Printf("adding (%d, %d) to queue.\n", x, y)
-						queue[Position{x: x, y: y}] = struct{}{}
-					}
-				}
+		} else if nConnected == 1 && nUnknown == 1 {
+			for i, v := range connect {
+				temp[i] = v == STATE_CONNECTED || v == STATE_UNKNOWN
 			}
-			consider(p.x-1, p.y)
-			consider(p.x+1, p.y)
-			consider(p.x, p.y-1)
-			consider(p.x, p.y+1)
+		} else if nUnknown == 2 && nConnected == 0 {
+			for i, v := range connect {
+				temp[i] = v == STATE_UNKNOWN
+			}
+		} else {
+			continue
 		}
+
+		tiles[p.y][p.x] = resolve(temp)
+
+		// for y, line := range tiles {
+		// 	for x, tile := range line {
+		// 		if x == p.x && y == p.y {
+		// 			fmt.Printf("%s%c%s", BLUE, tile, reset)
+		// 		} else {
+		// 			fmt.Printf("%c", tile)
+		// 		}
+		// 	}
+		// 	fmt.Println()
+		// }
+		// fmt.Println("-----------------------")
+		//fmt.Printf("(%d, %d) resolved to %c\n", p.x, p.y, tiles[p.y][p.x])
+
+		consider := func(x int, y int) {
+			if x >= 0 && y >= 0 && x < width && y < height {
+				if tiles[y][x] == BrokenTrace {
+					//fmt.Printf("adding (%d, %d) to queue.\n", x, y)
+					queue[Position{x: x, y: y}] = struct{}{}
+				}
+			}
+		}
+		consider(p.x-1, p.y)
+		consider(p.x+1, p.y)
+		consider(p.x, p.y-1)
+		consider(p.x, p.y+1)
 	}
 
 	for _, line := range tiles {
@@ -329,5 +341,39 @@ func part1(tiles [][]rune) int {
 }
 
 func part2(lines [][]rune) int {
+
+
+	// could we wave collapse, or depth first search for a valid solution?
+	// the circuit has to make one complete loop so have to exclude branches that lead to impossible circuits
+
+
+
+
+
+
 	return -1
+}
+
+
+type Board struct {
+	width int
+	height int
+	tiles [][]rune
+}
+
+
+// returns the length of a path
+func pathLength(x int, y int, tiles [][]string) int {
+
+	// if we reached 
+
+	for {
+		if x < 
+
+		tile = tiles[y][x]
+
+		// get next tile
+
+	}
+
 }

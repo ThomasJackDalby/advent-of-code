@@ -126,6 +126,17 @@ func calculate(room Room) int {
 	// for each x, y position, link up the nodes
 	for x := range room.size {
 		for y := range room.size {
+			tile := room.normal[y][x]
+			if tile == WALL_TILE {
+				continue // don't add links from wall tiles
+			}
+
+			if x == 0 {
+				// add the link to the left
+				
+
+			}
+
 
 		}
 	}
