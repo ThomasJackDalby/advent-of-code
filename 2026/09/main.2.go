@@ -264,11 +264,6 @@ func part1(tiles [][]rune) int {
 			continue
 		}
 
-		//
-
-		// how many are connectable or connected. if only 2, then connect.
-		// how many are connected. if 2 then connected. e.g. 2 connected + 1 connectable is still connect.
-		// 1 connected and 1 connectable is also connect.
 		connect := []ConnectionState{STATE_DISCONNECTED, STATE_DISCONNECTED, STATE_DISCONNECTED, STATE_DISCONNECTED}
 		if p.x > 0 {
 			connect[Left] = classify(Left, rune(tiles[p.y][p.x-1]))
@@ -285,9 +280,6 @@ func part1(tiles [][]rune) int {
 		nConnected := count(connect, STATE_CONNECTED)
 		nUnknown := count(connect, STATE_UNKNOWN)
 
-		if p.x == 1 && p.y == 0 {
-			fmt.Printf("%t %t %t %t (%d)\n", connect[0], connect[1], connect[2], connect[3], nConnected)
-		}
 
 		if nConnected == 2 {
 			tiles[p.y][p.x] = resolve(connect)
